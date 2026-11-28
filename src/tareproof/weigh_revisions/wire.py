@@ -22,10 +22,10 @@ def tare_cell(value):
 def tare_export_plan(plan, reference):
     tare_buffer = io.StringIO(newline='')
     tare_writer = csv.writer(tare_buffer,lineterminator='\r\n')
-    tare_writer.writerow(['reference','area','prediction','lower','upper','revision','state','units','resolution'])
+    tare_writer.writerow(['reference','area','prediction','lower','upper','revision','line','state','units','resolution'])
     for tare_entry in plan.queue:
         item = tare_entry.candidate
         tare_writer.writerow([tare_cell(item.reference),tare_cell(item.area),item.prediction,*item.band,item.source_revision,
-                         tare_entry.state,tare_entry.units,'|'.join(tare_entry.resolution)])
+                         tare_entry.line,tare_entry.state,tare_entry.units,'|'.join(tare_entry.resolution)])
     tare_contents = tare_buffer.getvalue().encode('utf-8-sig')
     return tare_Export(tare_contents,'tareproof-'+reference[:12]+'.csv',sha256(tare_contents).hexdigest(),len(plan.queue))

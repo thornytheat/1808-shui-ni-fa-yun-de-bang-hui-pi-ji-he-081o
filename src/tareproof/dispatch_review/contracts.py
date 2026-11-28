@@ -1,6 +1,49 @@
 from dataclasses import dataclass, replace
 
 @dataclass(frozen=True, slots=True)
+class tare_LineSample:
+    """一条已成熟单据在定线时的可用证据：校准后的概率、结果与复称分钟。"""
+    reference: str
+    area: str
+    prediction: float
+    label: int
+    minutes: int
+    cutoff: float
+
+@dataclass(frozen=True, slots=True)
+class tare_DispatchLine:
+    area: str
+    threshold: float | None
+    source: str
+    own_threshold: float | None
+    calibration: int
+    positives: int
+    holdout: int
+    holdout_positives: int
+    holdout_missed: int | None
+    current_holdout_missed: int
+
+    def public(self):
+        return {'area': self.area, 'line': self.threshold, 'source': self.source,
+                'own_line': self.own_threshold, 'calibration': self.calibration, 'positives': self.positives,
+                'holdout': self.holdout, 'holdout_positives': self.holdout_positives,
+                'holdout_missed': self.holdout_missed, 'current_holdout_missed': self.current_holdout_missed}
+
+@dataclass(frozen=True, slots=True)
+class tare_LinePolicy:
+    areas: tuple[tare_DispatchLine, ...]
+    shared: float | None
+    missed_cost: float
+    levels: tuple[float, ...]
+
+    def thresholds(self):
+        return {item.area: item.threshold for item in self.areas}
+
+    def public(self):
+        return {'shared': self.shared, 'missed_cost': self.missed_cost, 'levels': list(self.levels),
+                'areas': [item.public() for item in self.areas]}
+
+@dataclass(frozen=True, slots=True)
 class tare_Candidate:
     reference: str
     area: str
@@ -27,10 +70,11 @@ class tare_Placement:
     units: int
     position: int | None
     resolution: tuple[str,...]
+    line: float
 
     def public(self):
         return {**self.candidate.public(), 'state': self.state, 'units': self.units,
-                'position': self.position, 'resolution': self.resolution}
+                'position': self.position, 'resolution': self.resolution, 'line': self.line}
 
 @dataclass(frozen=True, slots=True)
 class tare_Plan:

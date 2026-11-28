@@ -11,6 +11,8 @@ from .fraud_forest.service import tare_fit, tare_paired, tare_local_sensitivity,
 from .tare_evaluation.service import tare_calibrate, tare_evaluate, tare_benchmark, tare_audit_residuals, tare_reliability_points, tare_choose_operating_threshold
 from .lane_drift.service import tare_watch, tare_conditional_population, tare_isolate_mix, tare_paired_historical_reasons, tare_observable_shift_alerts
 from .dispatch_review.service import tare_build_plan, tare_judge, tare_affected, tare_reserve_sensitivity, tare_availability_impact
+from .dispatch_review.lines import tare_fit_lines, tare_line_pairs, tare_line_for
+from .dispatch_review import lines as tare_dispatch_lines
 from .weigh_revisions.service import tare_fingerprint
 
 tare_DATA = Path(__file__).resolve().parents[2]/'sample_data'
@@ -40,12 +42,20 @@ class Session:
         baseline = tare_benchmark([row.target for row in tare_training if not row.censored],tare_CLASSIFICATION)
         self.validation = tare_evaluate(tare_paired(self.model,audit_rows),self.calibration,baseline,tare_CLASSIFICATION)
         self.shift = tare_watch(tare_training,tuple(self.live_signals.values()),self.geometry)
+        # 校准窗关账时（calibration_end）已入账且已成熟的单据才参与定线；
+        # 留出窗关账时（scored）同理用于验线。迟到记录不在关账前入账，自动被排除。
+        self.lines = tare_fit_lines(tare_line_pairs(self.model, self.replay.calibration.booked),
+                                    tare_line_pairs(self.model, self.replay.audit.booked),
+                                    self.calibration, self.clock.calibration_end, self.clock.scored)
         self.candidates = tuple(tare_judge(ticket,self.live_signals[ticket.reference],self.calibration,
                                       tare_support_check(self.live_signals[ticket.reference],self.geometry,
                                                     {row.area for row in tare_training}),self.model)
                                 for ticket in self.replay.live)
         self.data_key = tare_fingerprint({'payload':self.source.digest,'window':raw_clock,
-                                     'estimator':self.model.describe(),'policy':'tareproof-1'})
+                                     'estimator':self.model.describe(),'policy':'tareproof-1',
+                                     'lines':self.lines.public(),
+                                     'line_policy':tare_dispatch_lines.tare_LINE_POLICY_VERSION,
+                                     'rule_signature':tare_dispatch_lines.tare_rule_signature()})
 
     def evidence(self):
         return {'source': {'delivered':self.source.delivery_count,'accepted':len(self.source.rows),
@@ -70,24 +80,28 @@ class Session:
                 'audited_records':tare_scored_revisions(self.model,self.audit),
                 'conditional_drift':tare_conditional_population(self.shift,self.training,incoming),
                 'composition':tare_isolate_mix(self.training,incoming),
-                'capacity_sensitivity':tare_reserve_sensitivity(self.candidates,tare_BASE_CAPACITY,()),
-                'area_impact':tare_availability_impact(self.candidates,tare_BASE_CAPACITY)}
+                'dispatch_lines':self.lines.public(),
+                'capacity_sensitivity':tare_reserve_sensitivity(self.candidates,tare_BASE_CAPACITY,(),self.lines),
+                'area_impact':tare_availability_impact(self.candidates,tare_BASE_CAPACITY,self.lines)}
 
     def preview(self, capacity=tare_BASE_CAPACITY, unavailable=()):
         scenario = {'capacity':capacity,'unavailable':sorted(set(unavailable))}
-        plan = tare_build_plan(self.candidates,capacity,scenario['unavailable'])
+        plan = tare_build_plan(self.candidates,capacity,scenario['unavailable'],self.lines)
         key = tare_fingerprint({'source':self.data_key,'scenario':scenario})
         return key, plan, scenario
 
     def document(self, capacity=tare_BASE_CAPACITY, unavailable=()):
         key,plan,scenario = self.preview(capacity,unavailable)
         return {'scenario':scenario,'fingerprint':key,'summary':plan.summary(),
-                'queue':[item.public() for item in plan.queue], 'evidence':self.evidence()}
+                'queue':[item.public() for item in plan.queue], 'evidence':self.evidence(),
+                'lines':self.lines.public()}
 
     def explain(self, reference):
         source = self.by_reference[reference]
         ticket = next(item for item in self.candidates if item.reference==reference)
-        return {**ticket.public(),'record':source.public(),
+        return {**ticket.public(),'line':tare_line_for(ticket,self.lines),
+                'line_source':next(item.source for item in self.lines.areas if item.area==ticket.area),
+                'record':source.public(),
                 'revisions':tare_revision_chain(self.source.rows,reference,self.clock.scored),
                 'sensitivity':tare_local_sensitivity(self.model,self.live_signals[reference]),
                 'measurement_bounds':tare_measurement_uncertainty(self.model,tare_perturbation_paths(source,self.geometry)),

@@ -11,6 +11,7 @@
 | M5 | tare_evaluation · 使用独立校准与留出窗，报告区间覆盖和历史基线 | 散装车回皮单 | `src/tareproof/tare_evaluation/service.py` | `tests/test_tare_evaluation.py` |
 | M6 | lane_drift · 按历史分桶和工位构成报告分布变化 | 散装车回皮单 | `src/tareproof/lane_drift/service.py` | `tests/test_lane_drift.py` |
 | M7 | dispatch_review · 按多条状态约束和可用容量形成处置单 | 散装车回皮单 | `src/tareproof/dispatch_review/service.py` | `tests/test_dispatch_review.py` |
+| M7L | dispatch_review.lines · 用校准单为分区定派单线，留出单只验线 | 散装车回皮单 | `src/tareproof/dispatch_review/lines.py` | `tests/test_dispatch_review.py` |
 | M8 | weigh_revisions · 原子签发、并发拦截和 CSV 守恒导出 | 散装车回皮单 | `src/tareproof/weigh_revisions/service.py` | `tests/test_weigh_revisions.py` |
 
 ## 陷阱登记
@@ -27,9 +28,14 @@
 | TRAP-44 | 分布外警戒转人工 | 显式边界验证与可定位回执 | `src/tareproof/tare_features/service.py` | `tests/test_tare_features.py::test_ood_can_veto_a_high_point_forecast` |
 | TRAP-53 | 逐笔与批量推断一致 | 显式边界验证与可定位回执 | `src/tareproof/fraud_forest/service.py` | `tests/test_fraud_forest.py::test_batch_and_singleton_agree` |
 | TRAP-54 | 上游变化更新预览指纹 | 显式边界验证与可定位回执 | `src/tareproof/weigh_revisions/service.py` | `tests/test_weigh_revisions.py::test_changed_input_rejects_old_preview` |
+| TRAP-61 | 校准窗关账时迟到记录尚未入账 | 显式边界验证与可定位回执 | `src/tareproof/dispatch_review/lines.py` | `tests/test_dispatch_review.py::test_line_ignores_late_receipts_before_close` |
+| TRAP-62 | 分区只有一种结果无法权衡 | 显式边界验证与可定位回执 | `src/tareproof/dispatch_review/lines.py` | `tests/test_dispatch_review.py::test_single_class_area_is_not_given_own_line_only` |
+| TRAP-63 | 留出单只验线，漏派率不得高过现行线 | 显式边界验证与可定位回执 | `src/tareproof/dispatch_review/lines.py` | `tests/test_dispatch_review.py::test_holdout_only_verifies_and_keeps_current_when_miss_rate_rises` |
+| TRAP-64 | 派单规则更新使旧预览失效 | 显式边界验证与可定位回执 | `src/tareproof/api.py` | `tests/test_dispatch_review.py::test_rule_update_invalidates_old_preview` |
 
 ## 对账与不变量规则
 
 - 双秤复称分钟 = 已预留量 + 剩余量。
-- 预览绑定输入数据、建模结果和容量参数。签发凭当前版本比较并返回可回放快照。
+- 预览绑定输入数据、建模结果、派单线、容量参数和派单规则版本。签发凭当前版本比较并返回可回放快照。
+- 分区派单线只由校准窗关账前已入账且已成熟的单据定；留出窗只用来验线。
 - 原始交付数量等于接收笔数和隔离笔数之和。

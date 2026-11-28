@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .workflow import Session,tare_DEFAULT_INPUT,tare_DEFAULT_CLOCK
+from .dispatch_review.lines import tare_rule_signature
 from .profile import tare_TITLE,tare_ROLE,tare_DOCUMENT,tare_OUTCOME,tare_UNIT,tare_ACTION,tare_HOLD,tare_BASE_CAPACITY,tare_CAPACITY_LABEL,tare_AREA_NAMES,tare_BRIEF
 from .weigh_revisions.service import tare_ReceiptStore, tare_export_plan, tare_verify_receipt_chain, tare_signed_batch_totals, tare_signed_review_queue
 from .weigh_revisions.contracts import tare_ReplayConflict, tare_StalePlan
@@ -28,7 +29,7 @@ class tare_Issue(tare_Scenario):
     expected_revision: int = Field(ge=0)
 
 @lru_cache(maxsize=3)
-def tare_from_disk(source,clock,source_mtime,clock_mtime):
+def tare_from_disk(source,clock,source_mtime,clock_mtime,rule_digest):
     return Session(source,clock)
 
 
@@ -36,7 +37,8 @@ def current():
     try:
         source = Path(os.environ.get('BATCH_SOURCE',tare_DEFAULT_INPUT))
         clock = Path(os.environ.get('BATCH_CLOCK',tare_DEFAULT_CLOCK))
-        return tare_from_disk(source,clock,source.stat().st_mtime_ns,clock.stat().st_mtime_ns)
+        # 派单规则摘要一并参与缓存键：规则更新后重建会话，旧预览随即失效。
+        return tare_from_disk(source,clock,source.stat().st_mtime_ns,clock.stat().st_mtime_ns,tare_rule_signature())
     except (OSError,ValueError) as tare_error:
         raise HTTPException(status_code=422,detail=str(tare_error)) from tare_error
 

@@ -6,6 +6,7 @@ const reasonLabels = {AREA_UNAVAILABLE:'分区暂停',CAPACITY_SHORTFALL:'容量
   CAPACITY_RESERVED:'已预留容量',OUTSIDE_READING_ENVELOPE:'读数超出适用范围',AREA_WITHOUT_HISTORY:'分区缺少历史',
   OUTSIDE_TRAINING_SUPPORT:'超出训练支持',CALIBRATION_REVIEW:'校准样本不足'};
 const numbers = new Intl.NumberFormat('zh-CN',{maximumFractionDigits:2});
+const lineSources = {OWN:'单定',SHARED:'共用',CURRENT:'原线'};
 let catalog, active, selected = '', revision = 0, serial = 0, operatorKey = '', ready = false;
 
 function node(tag, content, type) {
@@ -51,6 +52,14 @@ function table(headers, values) {
   for(const row of values){ const line=node('tr');row.forEach(value=>line.append(node('td',String(value))));body.append(line); }
   result.append(body);return result;
 }
+function renderLines() {
+  const lines=active.lines;
+  const entries=lines.areas.map(item=>[item.area,item.line==null?'原线':forecast(item.line),lineSources[item.source],
+    `${item.calibration} 单 / ${item.positives} 高风险`,item.holdout_missed==null?'—':`${item.holdout_missed} / ${item.holdout_positives}`]);
+  $('line-contents').replaceChildren(
+    node('p',`共用线 ${lines.shared==null?'—':forecast(lines.shared)} · 漏派按复称分钟 × ${formatted(lines.missed_cost)} 计 · 校准定线，留出验线`),
+    table(['分区','派单线','来源','校准','留出漏派'],entries));
+}
 function renderModel() {
   const {evidence}=active;
   const {validation,calibration,shift}=evidence;
@@ -58,7 +67,8 @@ function renderModel() {
     node('p',`${evidence.model.estimator} · 训练 ${evidence.model.training_count} 笔 · 校准 ${calibration.samples} 笔 · 留出 ${validation.count} 笔`),
     node('p',`历史基线 ${formatted(validation.baseline)} · 区间覆盖 ${validation.covered} / ${validation.count} · 分布外 ${shift.outside}`),
     table(['分区','留出','误差'],validation.strata.map(item=>[item.area,item.n,formatted(item.loss)])),
-    table(['漂移特征','PSI','待办'],shift.features.slice(0,4).map(item=>[item.feature,formatted(item.psi),item.live_count])));
+    table(['漂移特征','PSI','待办'],shift.features.slice(0,4).map(item=>[item.feature,formatted(item.psi),item.live_count]));
+  renderLines();
 }
 function renderRows() {
   if(!active)return;
@@ -86,7 +96,7 @@ async function inspect(reference){
   record.replaceChildren(title,node('p',`${statusLabels[entry.state]} · ${reasons}`));
   const evidence=node('dl',undefined,'evidence-grid');
   for(const [term,measure] of [[catalog.outcome,forecast(entry.prediction)],['适用区间',entry.band.map(forecast).join('–')],
-    ['请求 / 预留',`${entry.request} / ${entry.units}`],['处置窗口',`${entry.deadline} 分钟`]]){
+    ['派单线',forecast(entry.line)],['请求 / 预留',`${entry.request} / ${entry.units}`],['处置窗口',`${entry.deadline} 分钟`]]){
     const group=node('div');group.append(node('dt',term),node('dd',measure));evidence.append(group);
   }
   record.append(evidence);
